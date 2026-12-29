@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>无尽地牢 · 单页版</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%8A%3C/text%3E%3C/svg%3E">
+<title>Orange Archer</title>
 <style>
   html,body{margin:0;height:100%;background:#0b0a12;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;}
   #game-root{position:fixed;inset:0;}
@@ -275,13 +276,13 @@ window.webpackJsonp={push:function(a){var m=a&&a[1]; if(m){for(var k in m){if(!w
     });
   }
 
-  /* Poki 云存档注入等待：仅 Poki 域名 / Inspector 已注入 SDK / 显式 ?poki=1 或 ?poki_debug=1 时尝试，
+  /* Poki 云存档注入等待：仅 Poki 域名 / Inspector 已注入 SDK / 显式 ?poki=1 时尝试，
      最多等 4 秒；普通自有站与本地直接放行，不产生额外请求与延迟。 */
   function pokiCloudWait(){
     if(window.__pokiCloudWaitP) return window.__pokiCloudWaitP;
     var host=location.hostname||'';
     var pokiHost=/(^|\.)poki\.(com|dev|nl|io)$/i.test(host) ||
-      /[?&](poki|poki_debug)=1/.test(location.search);
+      /[?&]poki=1/.test(location.search);
     var hasSDK=!!(window.PokiSDK && typeof window.PokiSDK.init==='function');
     if(!pokiHost && !hasSDK){ window.__pokiCloudWaitP=Promise.resolve(); return window.__pokiCloudWaitP; }
     window.__pokiCloudWaitP=new Promise(function(res){
@@ -6066,6 +6067,18 @@ __req.oe=function(e){throw e;};
   }
   window.__setPaused=setPaused;
 
+  /* 玩家主动从暂停回到玩法：Poki 构建会先经过合规插屏；非 Poki 环境立即恢复 */
+  function resumeToGame(){
+    try{
+      if(typeof window.__pokiResumeBreak==='function'){
+        window.__pokiResumeBreak(function(){ setPaused(false); });
+        return;
+      }
+    }catch(e){}
+    setPaused(false);
+  }
+  window.__resumeToGame=resumeToGame;
+
   /* ---------- 整局进度存档 ---------- */
   function saveRun(){
     var sm=sim();
@@ -6127,7 +6140,7 @@ __req.oe=function(e){throw e;};
     }
     openSheet('已暂停 · 第 '+(sm?sm.floor:1)+' 层', rows +
       '<p class="gs-note">暂停期间伤害统计不变化；可以随时继续。</p>', [
-      {label:'继续游戏', primary:true, onClick:function(){ setPaused(false); }},
+      {label:'继续游戏', primary:true, onClick:function(){ resumeToGame(); }},
       {label:'查看数据面板', onClick:openData},
       {label:'保存并退出', onClick:function(){ saveRun(); setPaused(false); openSheet('已保存',
         '<p class="gs-note">本局进度已存下。下次打开本页会问你要不要接着这一局继续。</p>',
@@ -6157,7 +6170,7 @@ __req.oe=function(e){throw e;};
       d.support.forEach(function(x){ html+='<span>'+esc(x.name)+' Lv'+x.lv+'</span>'; });
       html+='</div>';
     }
-    openSheet('数据面板 · 伤害来源', html, [{label:'关闭',primary:true,onClick:function(){ closeSheet(); }}]);
+    openSheet('数据面板 · 伤害来源', html, [{label:'返回暂停菜单',primary:true,onClick:function(){ openPause(); }}]);
   }
 
   function openSavePanel(){
@@ -6182,6 +6195,7 @@ __req.oe=function(e){throw e;};
         };
         inp.click();
       }},
+      {label:'切换主题（当前：'+(window.__Theme.get()==='auto'?'自动':window.__Theme.get()==='dark'?'深色':'浅色')+'）', onClick:function(){ btnTheme.click(); openSavePanel(); }},
       {label:'返回', onClick:openPause}
     ]);
   }
@@ -6323,17 +6337,20 @@ __req.oe=function(e){throw e;};
     btnTheme.classList.toggle('is-off', m==='auto');
     document.documentElement.setAttribute('data-theme', d?'dark':'light');
   }
-  document.getElementById('gs-x').onclick=function(){ var sm=sim(); if(sm&&sm.pausedMenu) setPaused(false); else closeSheet(); };
+  document.getElementById('gs-x').onclick=function(){ var sm=sim(); if(sm&&sm.pausedMenu) resumeToGame(); else closeSheet(); };
   document.addEventListener('keydown',function(e){
     if(e.ctrlKey||e.metaKey||e.altKey) return;
     var sm=sim(), k=e.key;
     if(k==='Escape'){
-      if(sm&&sm.pausedMenu){ setPaused(false); }
+      if(sm&&sm.pausedMenu){ resumeToGame(); }
       else if(!sheet.hidden){ closeSheet(); }
       return;
     }
     if(k==='p'||k==='P'){
-      if(sm&&!sm.cards){ e.preventDefault(); setPaused(!sm.pausedMenu); }
+      if(sm&&!sm.cards){
+        e.preventDefault();
+        if(sm.pausedMenu) resumeToGame(); else setPaused(true);
+      }
       return;
     }
     /* 选卡：1/2/3 选一个，R 换一批 */
@@ -6349,7 +6366,7 @@ __req.oe=function(e){throw e;};
     }
     if(k===' '||k==='Spacebar'||k==='j'||k==='J'||k==='Enter'){
       e.preventDefault();
-      if(sm&&sm.pausedMenu){ setPaused(false); return; }
+      if(sm&&sm.pausedMenu){ resumeToGame(); return; }
       if(!sheet.hidden){ closeSheet(); return; }
       if(sm&&sm.phase==='ready'){ sm.start(); }
       return;
@@ -6392,7 +6409,9 @@ __req.oe=function(e){throw e;};
   function sim() { var h = host(); return (h && h.sim) ? h.sim : null; }
   function qsFlag(name) { return new RegExp('[?&]' + name + '=1').test(location.search); }
 
-  var debug = qsFlag('poki_debug');
+  var localDev = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/.test(location.hostname || '');
+  /* 调试模拟仅允许本机 ?poki_debug=1；线上/Poki 构建不保留测试广告入口 */
+  var debug = localDev && qsFlag('poki_debug');
   function isPokiHost() {
     if (qsFlag('poki')) return true;
     var h = location.hostname || '';
@@ -6420,9 +6439,64 @@ __req.oe=function(e){throw e;};
     '.pr-watch{background:linear-gradient(90deg,#ffce54,#ff9f43);color:#3a2400;}',
     '.pr-watch:disabled{opacity:.65;cursor:wait;}',
     '.pr-giveup{background:rgba(255,255,255,.08);color:#cfd6ea;}',
-    '.pr-msg{min-height:18px;margin-top:12px;font-size:12px;line-height:1.5;color:#ffd27d;}'
+    '.pr-msg{min-height:18px;margin-top:12px;font-size:12px;line-height:1.5;color:#ffd27d;}',
+    '.pr-actions{display:flex;gap:10px;margin-top:14px;}',
+    '.pr-actions .pr-btn{flex:1 1 0;width:auto;margin-top:0;min-height:52px;padding:12px 8px;',
+    'font-size:15px;white-space:nowrap;}',
+    '.pr-toast{position:fixed;left:50%;top:18%;transform:translate(-50%,-8px);z-index:100000;',
+    'background:rgba(20,26,18,.92);border:1px solid rgba(120,230,150,.55);color:#dfffe8;',
+    'padding:10px 18px;border-radius:999px;font:800 15px/1.2 system-ui,sans-serif;opacity:0;',
+    'transition:opacity .18s ease,transform .18s ease;pointer-events:none;}',
+    '.pr-toast.show{opacity:1;transform:translate(-50%,0);}',
+    '/* 16:9 舞台外黑边安全区：HUD 跟随居中舞台，不落到 letterbox 上 */',
+    ':root{--poki-side:calc((100vw - min(100vw,177.7778vh)) * .5);',
+    '--poki-top:calc((100vh - min(100vh,56.25vw)) * .5);}',
+    '#g-ui{left:calc(var(--poki-side) + 14px)!important;bottom:calc(var(--poki-top) + 12px)!important;}',
+    '#g-tools{right:calc(var(--poki-side) + 12px)!important;bottom:calc(var(--poki-top) + 10px)!important;}',
+    '#g-dps{right:calc(var(--poki-side) + 12px)!important;top:calc(var(--poki-top) + 64px)!important;}',
+    '#g-legacy{top:calc(var(--poki-top) + 76px)!important;}',
+    '@media (pointer:coarse){#g-keys{display:none!important;}}',
+    '/* 公网/Poki 干净构建：隐藏开发向悬浮数据面板与重复右上角设置；主题已移入暂停菜单 */',
+    'html.poki-clean #g-dps,html.poki-clean #g-panel,html.poki-clean #g-theme{display:none!important;}'
   ].join('\n');
   document.head.appendChild(style);
+
+  /* ---------- 广告期间音频静音：挂起所有 WebAudio 上下文，广告结束后恢复 ---------- */
+  var audioCtxs = [];
+  try {
+    var OrigAC = window.AudioContext || window.webkitAudioContext;
+    if (OrigAC && !OrigAC.__pokiPatched) {
+      var AudioCtor = function () {
+        var ctx = new OrigAC();
+        if (audioCtxs.indexOf(ctx) < 0) audioCtxs.push(ctx);
+        return ctx;
+      };
+      AudioCtor.prototype = OrigAC.prototype;
+      try {
+        AudioCtor.__pokiPatched = true;
+        window.AudioContext = AudioCtor;
+        window.webkitAudioContext = AudioCtor;
+      } catch (e) {}
+      var origResume = OrigAC.prototype.resume;
+      if (typeof origResume === 'function') {
+        OrigAC.prototype.resume = function () {
+          if (audioCtxs.indexOf(this) < 0) audioCtxs.push(this);
+          return origResume.apply(this, arguments);
+        };
+      }
+    }
+  } catch (e) {}
+  function muteAudioForAd() {
+    audioCtxs.forEach(function (c) {
+      try { c.__pokiWasRunning = (c.state === 'running'); if (c.state === 'running') c.suspend(); } catch (e) {}
+    });
+  }
+  function restoreAudioAfterAd() {
+    audioCtxs.forEach(function (c) {
+      try { if (c.__pokiWasRunning && c.state === 'suspended') c.resume(); } catch (e) {}
+      try { c.__pokiWasRunning = false; } catch (e) {}
+    });
+  }
 
   /* ---------- Poki SDK 加载与初始化（失败静默降级，不影响游戏） ---------- */
   var initOk = false;
@@ -6474,10 +6548,13 @@ __req.oe=function(e){throw e;};
   } catch (e) { initOk = false; }
   setInterval(loadingFinished, 500);
 
+  /* ---------- 广告忙锁：广告播放期间不发送 gameplay 事件、不恢复模拟 ---------- */
+  var adBusy = false;
+
   /* ---------- gameplayStart / gameplayStop 状态机（严格防重复） ---------- */
   var everStarted = false, playing = false;
   function gpStart() {
-    if (playing) return;
+    if (playing || adBusy || reviveOpen) return;
     playing = true;
     var p = P();
     if (initOk && p && typeof p.gameplayStart === 'function') {
@@ -6493,41 +6570,41 @@ __req.oe=function(e){throw e;};
     }
   }
   setInterval(function () {
-    if (reviveOpen) { gpStop(); return; }
+    if (adBusy || reviveOpen) { gpStop(); return; }
     var sm = sim();
     if (!sm) return;
     var ph = sm.phase;
     if (!everStarted) {
+      /* 只有玩家首次输入把 ready 推进到实际玩法后才允许 start（加载时不触发） */
       if (ph === 'play' || ph === 'drop' || ph === 'enter' || ph === 'cleared') everStarted = true;
       else return;
     }
-    var paused = sm.pausedMenu === true || ph === 'dead' || ph === 'over' || ph === 'ready';
-    if (paused) gpStop(); else gpStart();
-  }, 250);
+    var interrupted = sm.pausedMenu === true || sm.paused === true || !!sm.cards ||
+      ['dead', 'over', 'ready', 'cleared', 'drop', 'enter', 'helpdone'].indexOf(ph) >= 0;
+    if (interrupted) gpStop(); else gpStart();
+  }, 200);
 
-  /* ---------- 插屏广告：仅挂在“死亡后重开”这一确定的自然停顿 ---------- */
-  var adBusy = false;
-  function midroll() {
-    if (adBusy) return Promise.resolve();
+  /* ---------- 插屏广告：只在“玩家退出暂停菜单并回到玩法”时由恢复入口调用 ----------
+     Poki 自行控制广告频率；SDK 不可用（普通网页/本地）时立即执行恢复回调。 */
+  window.__pokiResumeBreak = function (done) {
     var p = P();
-    if (!initOk || !p || typeof p.commercialBreak !== 'function') return Promise.resolve();
+    if (adBusy) { try { done && done(); } catch (e) {} return; }
+    if (!initOk || !p || typeof p.commercialBreak !== 'function') {
+      try { done && done(); } catch (e) {}
+      return;
+    }
     adBusy = true;
     gpStop();
-    return Promise.resolve()
+    muteAudioForAd();
+    Promise.resolve()
       .then(function () { return p.commercialBreak(); })
       .catch(function () {})
-      .then(function () { adBusy = false; });
-  }
-  window.__pokiMidroll = midroll;
-
-  (function wrapRetry() {
-    var orig = window.__retryRun;
-    if (typeof orig !== 'function') return;
-    window.__retryRun = function () {
-      var args = arguments, ctx = this;
-      midroll().then(function () { try { orig.apply(ctx, args); } catch (e) {} });
-    };
-  })();
+      .then(function () {
+        adBusy = false;
+        restoreAudioAfterAd();
+        try { done && done(); } catch (e) {}
+      });
+  };
 
   /* ---------- 死亡激励复活（每局限一次，在真正死亡前拦截） ---------- */
   var reviveOpen = false, reviveSm = null;
@@ -6537,9 +6614,11 @@ __req.oe=function(e){throw e;};
   layer.innerHTML =
     '<div class="pr-card">' +
     '<h3>倒下了</h3>' +
-    '<p>看一段广告即可原地复活，恢复一半生命并获得短暂无敌。<br>每局限一次。</p>' +
-    '<button class="pr-btn pr-watch" id="pr-watch" type="button">看广告复活</button>' +
-    '<button class="pr-btn pr-giveup" id="pr-giveup" type="button">放弃，进入结算</button>' +
+    '<p>看一段广告即可原地复活，恢复一半生命并获得短暂无敌。<br>每局限一次；不想看广告也可以直接进入结算。</p>' +
+    '<div class="pr-actions">' +
+      '<button class="pr-btn pr-giveup" id="pr-giveup" type="button">放弃并结算</button>' +
+      '<button class="pr-btn pr-watch" id="pr-watch" type="button">🎬 看广告复活</button>' +
+    '</div>' +
     '<div class="pr-msg" id="pr-msg"></div>' +
     '</div>';
   document.body.appendChild(layer);
@@ -6550,10 +6629,22 @@ __req.oe=function(e){throw e;};
   function showLayer() {
     msg.textContent = '';
     watchBtn.disabled = false;
-    watchBtn.textContent = '看广告复活';
+    giveBtn.disabled = false;
+    watchBtn.textContent = '🎬 看广告复活';
     layer.classList.add('show');
   }
   function hideLayer() { layer.classList.remove('show'); }
+
+  var toast = document.createElement('div');
+  toast.className = 'pr-toast';
+  document.body.appendChild(toast);
+  var toastTimer = 0;
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 900);
+  }
 
   function playRewarded() {
     var p = P();
@@ -6611,17 +6702,26 @@ __req.oe=function(e){throw e;};
   }
 
   watchBtn.addEventListener('click', function () {
-    if (watchBtn.disabled) return;
+    if (watchBtn.disabled || adBusy) return;
     watchBtn.disabled = true;
+    giveBtn.disabled = true;
     watchBtn.textContent = '广告加载中…';
     msg.textContent = '';
+    adBusy = true;
+    gpStop();
+    muteAudioForAd();
     playRewarded().then(function (ok) {
+      adBusy = false;
+      restoreAudioAfterAd();
       if (ok) {
-        doRevive();
+        msg.textContent = '✅ 复活成功';
+        showToast('复活成功');
+        setTimeout(doRevive, 550);
       } else {
+        /* 未完整播放/被广告拦截时不发奖；不显示自定义拦截文案，由 Poki 统一提示 */
         watchBtn.disabled = false;
-        watchBtn.textContent = '看广告复活';
-        msg.textContent = '广告未完整播放，可重试，或放弃进入结算。';
+        giveBtn.disabled = false;
+        watchBtn.textContent = '🎬 看广告复活';
       }
     });
   });
@@ -6718,6 +6818,12 @@ __req.oe=function(e){throw e;};
         .catch(function () { return null; });
     }
   };
+
+  /* 公网/Poki 构建默认进入干净模式；本机 localhost 保留数据调试面板 */
+  if (!localDev) {
+    try { document.documentElement.classList.add('poki-clean'); } catch (e) {}
+    try { if (typeof window.__setDps === 'function') window.__setDps(false); } catch (e) {}
+  }
 })();
 </script>
 
